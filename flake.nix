@@ -28,7 +28,7 @@
       packages = forAllSystems (
         system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
+          pkgs = import nixpkgs { inherit system; config = { allowUnfree = true; }; };
           bun2nixLib = bun2nix.packages.${system}.bun2nix;
         in
         {
