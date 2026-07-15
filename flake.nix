@@ -1,24 +1,15 @@
 {
   description = "Sentry CLI - the new command-line interface for Sentry (cli.sentry.dev)";
 
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    bun2nix = {
-      url = "github:nix-community/bun2nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-  };
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs =
-    {
-      self,
-      nixpkgs,
-      bun2nix,
-    }:
+    { self, nixpkgs }:
     let
       supportedSystems = [
         "x86_64-linux"
         "aarch64-linux"
+        "x86_64-darwin"
         "aarch64-darwin"
       ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
@@ -27,27 +18,41 @@
       packages = forAllSystems (
         system:
         let
-          pkgs = import nixpkgs { inherit system; config = { allowUnfree = true; }; };
-          bun2nixLib = bun2nix.packages.${system}.bun2nix;
+          pkgs = import nixpkgs {
+            inherit system;
+            config.allowUnfree = true;
+          };
         in
         {
-          sentry = pkgs.callPackage ./package.nix {
-            inherit bun2nixLib;
-          };
+          sentry = pkgs.callPackage ./package.nix { };
           default = self.packages.${system}.sentry;
         }
       );
 
-      devShells = forAllSystems (
+      apps = forAllSystems (
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          update = pkgs.writeShellApplication {
+            name = "update-sentry";
+            runtimeInputs = [ pkgs.nix-update ];
+            text = ''
+              nix-update sentry --flake
+            '';
+          };
         in
         {
-          default = pkgs.mkShell {
-            packages = [ pkgs.jujutsu ];
+          update = {
+            type = "app";
+            program = "${update}/bin/update-sentry";
           };
         }
       );
+
+      devShells = forAllSystems (system: {
+        default = nixpkgs.legacyPackages.${system}.mkShell {
+          packages = [ nixpkgs.legacyPackages.${system}.jujutsu ];
+        };
+      });
     };
 }
